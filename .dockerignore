@@ -4,9 +4,11 @@
 .env
 .env.example
 .DS_Store
+CONTRIBUTING.md
 LICENSE
 README.md
 get-deps.sh
+scripts/
 tests/
 config/
 workspace/
