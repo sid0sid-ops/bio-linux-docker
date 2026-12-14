@@ -83,7 +83,7 @@ RUN groupadd -g 1000 sid \
     && usermod -aG sudo sid \
     && echo "sid ALL=(ALL) NOPASSWD: ALL" > /etc/sudoers.d/sid \
     && chmod 0440 /etc/sudoers.d/sid \
-    && echo 'export PS1="\[\033[01;32m\]sid_Docker\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ "' > /etc/profile.d/sid_prompt.sh \
+    && printf '%s\n' 'export PS1="\[\033[01;32m\]sid_Docker\[\033[00m\]:\[\033[01;34m\]\w\[\033[00m\]\$ "' > /etc/profile.d/sid_prompt.sh \
     && mkdir -p /workspace/files /workspace/projects /workspace/scratch \
     && chown -R sid:sid /config /opt/mamba
 
