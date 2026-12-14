@@ -4,10 +4,13 @@
 .env
 .env.example
 .DS_Store
+AGENTS.md
 CONTRIBUTING.md
 LICENSE
 README.md
+SECURITY.md
 get-deps.sh
+llms.txt
 scripts/
 tests/
 config/
