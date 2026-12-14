@@ -73,6 +73,7 @@ RUN groupadd -g 1000 sid \
 # 5. Single-port nginx proxy, customized KasmVNC UI, desktop launchers, and entrypoint
 RUN --mount=type=bind,source=root/scripts/patch_www.py,target=/mnt/patch_www.py \
     python3 /mnt/patch_www.py
+COPY root/scripts/bio-ux.js /usr/share/kasmvnc/www/bio-ux.js
 COPY root/nginx.conf /etc/nginx/bio-linux.conf
 COPY root/kasmvnc.yaml /etc/kasmvnc/kasmvnc.yaml
 COPY root/xfce/xfce4-panel.xml /etc/xdg/xfce4/panel/default.xml
@@ -81,6 +82,7 @@ COPY root/applications/ /usr/share/applications/
 COPY root/autostart/clean-desktop.desktop /etc/xdg/autostart/clean-desktop.desktop
 COPY root/scripts/clean-desktop.sh /usr/local/bin/clean-desktop.sh
 COPY root/scripts/file_portal.py /usr/local/bin/file_portal.py
+COPY root/scripts/viewer.html /usr/local/bin/viewer.html
 COPY root/scripts/entrypoint.sh /usr/local/bin/entrypoint.sh
 RUN chmod +x /usr/local/bin/clean-desktop.sh /usr/local/bin/file_portal.py /usr/local/bin/entrypoint.sh
 

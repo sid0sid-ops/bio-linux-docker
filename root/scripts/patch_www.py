@@ -21,10 +21,23 @@ SIDEBAR_HEADER = (
     '<div style="padding:12px 10px 10px;text-align:center;'
     'border-bottom:1px solid rgba(255,255,255,.14);margin-bottom:8px;">'
     '<div style="font-weight:700;font-size:15px;color:#fff;margin-bottom:8px;">sid-bio-linux</div>'
-    '<a href="/files/" target="_blank" style="display:inline-block;padding:6px 12px;'
+    '<div style="display:flex;gap:6px;justify-content:center;flex-wrap:wrap;margin-bottom:8px;">'
+    '<a href="/files/" target="_blank" style="display:inline-block;padding:6px 10px;'
     'background:#2d7ff9;color:#fff;border-radius:6px;text-decoration:none;'
-    'font-size:12px;font-weight:600;">Upload / Files</a></div>'
+    'font-size:12px;font-weight:600;">Upload / Files</a>'
+    '<a href="/files/viewer" target="_blank" style="display:inline-block;padding:6px 10px;'
+    'background:#232a38;color:#fff;border:1px solid #445066;border-radius:6px;text-decoration:none;'
+    'font-size:12px;font-weight:600;">3D Viewer</a></div>'
+    '<button id="bio-pause-btn" type="button" aria-pressed="false" '
+    'style="width:100%;padding:5px 8px;background:#262b36;color:#e8eaed;'
+    'border:1px solid #3c4456;border-radius:6px;font-size:12px;cursor:pointer;margin-bottom:6px;">'
+    'Pause Display</button>'
+    '<label style="display:flex;align-items:center;justify-content:center;gap:6px;'
+    'font-size:11px;color:#b5bcc8;cursor:pointer;">'
+    '<input id="bio-autopause-chk" type="checkbox" checked> Auto-pause hidden tab</label></div>'
 )
+
+UX_SCRIPT_TAG = '<script defer src="./bio-ux.js"></script></body>'
 
 
 def _replace_checked(text: str, old: str, new: str, label: str, path: Path) -> str:
@@ -58,6 +71,8 @@ def patch_www(www_dir: Path, dna_icon: Path) -> None:
         text = text.replace("KasmVNC encountered an error:", "Desktop encountered an error:")
         text = text.replace("Enable KasmVNC Keyboard Shortcuts", "Enable Keyboard Shortcuts")
         text = re.sub(r'<h1 class="noVNC_logo".*?</h1>', SIDEBAR_HEADER, text, flags=re.S)
+        if "bio-ux.js" not in text:
+            text = text.replace("</body>", UX_SCRIPT_TAG, 1)
         path.write_text(text, encoding="utf-8")
 
     if html_patched == 0:

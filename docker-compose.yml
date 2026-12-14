@@ -10,6 +10,7 @@ services:
     environment:
       - TZ=${TZ:-Asia/Kolkata}
       - LIBGL_ALWAYS_SOFTWARE=1
+      - LP_NUM_THREADS=${LP_NUM_THREADS:-2}
       - VMDSIMPLEGRAPHICS=1
       - MAMBA_ROOT_PREFIX=/opt/mamba
     volumes:

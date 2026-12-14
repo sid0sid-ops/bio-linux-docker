@@ -2,6 +2,7 @@
 """Minimal local browser file upload/download portal for /workspace/files."""
 
 import html
+import json
 import os
 import tempfile
 import urllib.parse
@@ -13,6 +14,10 @@ from pathlib import Path
 FILES_DIR = Path(os.environ.get("FILES_DIR", "/workspace/files")).resolve()
 PORT = int(os.environ.get("FILE_PORTAL_PORT", "6902"))
 MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(1024 * 1024 * 1024)))
+PREVIEW_EXTS = {".pdb", ".pdbqt", ".gro", ".xyz"}
+VIEWER_HTML = Path(
+    os.environ.get("VIEWER_HTML", str(Path(__file__).with_name("viewer.html")))
+)
 
 PAGE_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
@@ -39,7 +44,10 @@ PAGE_TEMPLATE = """<!DOCTYPE html>
 <body>
   <div class="top">
     <h1>sid-bio-linux File Channel</h1>
-    <a class="btn" href="../">Back to Desktop</a>
+    <div style="display:flex;gap:0.5rem;">
+      <a class="btn" href="viewer" style="background:#232a38;border:1px solid #384256;">3D Viewer (WebGL2)</a>
+      <a class="btn" href="../">Back to Desktop</a>
+    </div>
   </div>
   <div class="sub">
     Files uploaded here are saved directly to <code>/workspace/files</code> inside Linux (and <code>files/</code> on your host).
@@ -96,7 +104,13 @@ class FilePortalHandler(BaseHTTPRequestHandler):
     def log_message(self, format, *args):
         return
 
+    def do_HEAD(self):
+        self._handle_get(head_only=True)
+
     def do_GET(self):
+        self._handle_get(head_only=False)
+
+    def _handle_get(self, head_only: bool):
         FILES_DIR.mkdir(parents=True, exist_ok=True)
         parsed = urllib.parse.urlparse(self.path)
         if parsed.path in ("/", ""):
@@ -109,10 +123,17 @@ class FilePortalHandler(BaseHTTPRequestHandler):
                 qname = urllib.parse.quote(p.name)
                 ename = html.escape(p.name)
                 size = human_size(p.stat().st_size)
+                preview_link = (
+                    f"<a class='btn' href='viewer?file={qname}' "
+                    f"style='padding:0.22rem 0.5rem;font-size:0.8rem;margin-right:0.35rem;"
+                    f"background:#232a38;border:1px solid #384256;'>3D</a>"
+                    if p.suffix.lower() in PREVIEW_EXTS
+                    else ""
+                )
                 rows.append(
                     f"<tr><td><a href='download/{qname}'>{ename}</a></td>"
                     f"<td>{size}</td>"
-                    f"<td><form action='delete' method='post' style='display:inline'>"
+                    f"<td>{preview_link}<form action='delete' method='post' style='display:inline'>"
                     f"<input type='hidden' name='name' value='{ename}'>"
                     f"<button class='del' type='submit'>Delete</button></form></td></tr>"
                 )
@@ -123,7 +144,47 @@ class FilePortalHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.send_header("Content-Length", str(len(body)))
             self.end_headers()
-            self.wfile.write(body)
+            if not head_only:
+                self.wfile.write(body)
+            return
+
+        if parsed.path == "/list":
+            items = sorted(
+                (p for p in FILES_DIR.iterdir() if p.is_file() and not p.name.startswith(".")),
+                key=lambda p: p.name.lower(),
+            )
+            payload = json.dumps(
+                {
+                    "files": [
+                        {
+                            "name": p.name,
+                            "bytes": p.stat().st_size,
+                            "size": human_size(p.stat().st_size),
+                            "previewable": p.suffix.lower() in PREVIEW_EXTS,
+                        }
+                        for p in items
+                    ]
+                }
+            ).encode("utf-8")
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json; charset=utf-8")
+            self.send_header("Content-Length", str(len(payload)))
+            self.end_headers()
+            if not head_only:
+                self.wfile.write(payload)
+            return
+
+        if parsed.path == "/viewer":
+            if not VIEWER_HTML.is_file():
+                self.send_error(404, "Viewer not found")
+                return
+            body = VIEWER_HTML.read_bytes()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            if not head_only:
+                self.wfile.write(body)
             return
 
         if parsed.path.startswith("/download/"):
@@ -137,6 +198,8 @@ class FilePortalHandler(BaseHTTPRequestHandler):
             self.send_header("Content-Disposition", content_disposition(target.name))
             self.send_header("Content-Length", str(target.stat().st_size))
             self.end_headers()
+            if head_only:
+                return
             try:
                 with target.open("rb") as f:
                     while chunk := f.read(65536):
@@ -171,6 +234,7 @@ class FilePortalHandler(BaseHTTPRequestHandler):
             ctype = self.headers.get("Content-Type", "")
             raw_msg = f"Content-Type: {ctype}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8") + body
             msg = BytesParser(policy=default).parsebytes(raw_msg)
+            saved: list[str] = []
             if msg.is_multipart():
                 for part in msg.iter_parts():
                     filename = part.get_filename()
@@ -187,9 +251,22 @@ class FilePortalHandler(BaseHTTPRequestHandler):
                                 tmp.write(payload)
                                 tmp_path = Path(tmp.name)
                             os.replace(tmp_path, target)
+                            saved.append(target.name)
                         finally:
                             if tmp_path is not None and tmp_path.exists():
                                 tmp_path.unlink(missing_ok=True)
+            wants_json = (
+                self.headers.get("X-Requested-With", "").lower() == "fetch"
+                or "application/json" in self.headers.get("Accept", "").lower()
+            )
+            if wants_json:
+                resp = json.dumps({"ok": True, "files": saved}).encode("utf-8")
+                self.send_response(200)
+                self.send_header("Content-Type", "application/json; charset=utf-8")
+                self.send_header("Content-Length", str(len(resp)))
+                self.end_headers()
+                self.wfile.write(resp)
+                return
             self.redirect_home()
             return
 

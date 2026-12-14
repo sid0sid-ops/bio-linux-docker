@@ -52,6 +52,9 @@ class PatchWwwTests(unittest.TestCase):
             html_out = (www / "index.html").read_text(encoding="utf-8")
             self.assertIn("<title>sid-bio-linux</title>", html_out)
             self.assertIn("Upload / Files", html_out)
+            self.assertIn("3D Viewer", html_out)
+            self.assertIn("Pause Display", html_out)
+            self.assertIn("bio-ux.js", html_out)
             self.assertIn("Desktop encountered an error:", html_out)
             self.assertNotIn("368_kasm_logo_only_", html_out)
 

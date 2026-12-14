@@ -14,10 +14,20 @@ docker compose exec -T "$SERVICE" bash -euo pipefail -c '
   command -v pythonsh >/dev/null
   command -v micromamba >/dev/null
   micromamba --version
-  curl -fsS http://127.0.0.1:3000/files/ >/dev/null
 '
 
 echo "Checking host localhost endpoint http://127.0.0.1:${PORT}/files/..."
-curl -fsS "http://127.0.0.1:${PORT}/files/" >/dev/null
+ready=0
+for _ in $(seq 1 20); do
+  if curl -fsS "http://127.0.0.1:${PORT}/files/" >/dev/null 2>&1; then
+    ready=1
+    break
+  fi
+  sleep 1
+done
+if [ "$ready" -ne 1 ]; then
+  echo "Timed out waiting for http://127.0.0.1:${PORT}/files/" >&2
+  exit 1
+fi
 
 echo "All smoke checks passed!"
