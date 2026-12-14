@@ -1,4 +1,4 @@
-# Contributing to sid_Docker
+# Contributing to bio-linux-docker
 
 Contributions, bug reports, and documentation improvements are welcome!
 

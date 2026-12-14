@@ -1,6 +1,6 @@
-# sid_Docker (Bio-Linux Workstation) 🧬
+# bio-linux-docker (Bio-Linux Workstation) 🧬
 
-[![CI](https://github.com/sid0sid-ops/sid_Docker/actions/workflows/ci.yml/badge.svg)](https://github.com/sid0sid-ops/sid_Docker/actions/workflows/ci.yml)
+[![CI](https://github.com/sid0sid-ops/bio-linux-docker/actions/workflows/ci.yml/badge.svg)](https://github.com/sid0sid-ops/bio-linux-docker/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Platform](https://img.shields.io/badge/platform-linux%2Famd64%20(Rosetta%20%26%20x86__64)-lightgrey.svg)](#prerequisites)
 
@@ -49,8 +49,8 @@ Designed specifically as a lightweight Linux environment (`~1.59 GB` on disk / `
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/sid0sid-ops/sid_Docker.git
-cd sid_Docker
+git clone https://github.com/sid0sid-ops/bio-linux-docker.git
+cd bio-linux-docker
 ```
 
 ### 2. Fetch Dependencies & Add Licensed Tool Archives
