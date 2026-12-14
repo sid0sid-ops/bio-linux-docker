@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<openbox_menu xmlns="http://openbox.org/3.4/menu">
+  <menu id="root-menu" label="sid-bio-linux">
+    <item label="Terminal">
+      <action name="Execute"><command>lxterminal --working-directory=/workspace</command></action>
+    </item>
+    <item label="VMD (Visual Molecular Dynamics)">
+      <action name="Execute"><command>lxterminal -t "VMD Console" -e "bash -c 'cd /workspace &amp;&amp; VMDSIMPLEGRAPHICS=1 /usr/local/bin/vmd'"</command></action>
+    </item>
+    <item label="AutoDockTools (ADT)">
+      <action name="Execute"><command>bash -c "cd /workspace &amp;&amp; /opt/mgltools/bin/adt"</command></action>
+    </item>
+    <separator/>
+    <item label="Reconfigure Openbox">
+      <action name="Reconfigure"/>
+    </item>
+  </menu>
+</openbox_menu>

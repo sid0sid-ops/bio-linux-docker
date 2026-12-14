@@ -1,6 +1,6 @@
 [Desktop Entry]
 Name=Terminal
-Exec=xfce4-terminal --working-directory=/workspace
+Exec=lxterminal --working-directory=/workspace
 Icon=utilities-terminal
 Terminal=false
 Type=Application

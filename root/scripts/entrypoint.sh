@@ -92,8 +92,8 @@ for _ in $(seq 1 50); do
   sleep 0.2
 done
 
-# 3. Start lightweight XFCE desktop session
-sudo -E -H -u sid env DISPLAY=:1 PATH="/opt/mgltools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" dbus-launch --exit-with-session startxfce4 &
+# 3. Start lightweight Openbox window manager + tint2 taskbar session
+sudo -E -H -u sid env DISPLAY=:1 PATH="/opt/mgltools/bin:/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin" dbus-run-session -- openbox-session &
 PIDS+=($!)
 
 # 4. Single-port reverse proxy (port 3000 -> / Desktop + /files/ Upload Portal)

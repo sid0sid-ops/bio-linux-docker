@@ -8,7 +8,7 @@ Contributions, bug reports, and documentation improvements are welcome!
 3. Run local checks before opening a Pull Request:
    ```bash
    python3 -m unittest discover -s tests -v
-   bash -n get-deps.sh scripts/smoke-test.sh root/scripts/entrypoint.sh root/scripts/clean-desktop.sh
+   bash -n get-deps.sh scripts/smoke-test.sh root/scripts/entrypoint.sh root/openbox/autostart
    docker compose config -q
    ```
 4. If your change affects the container image or runtime scripts, also verify `docker compose up -d --build` and `./scripts/smoke-test.sh`.
