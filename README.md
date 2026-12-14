@@ -167,10 +167,9 @@ On macOS, quit Docker Desktop (**Command + Q**) after stopping to free VM RAM an
 
 ---
 
-## 🤝 Contributing, AI Agents & License
+## 🤝 Contributing & License
 
-* **Human Contributors**: See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and PR guidelines.
-* **AI Coding Agents**: See [AGENTS.md](AGENTS.md) and [llms.txt](llms.txt) for architecture constraints, repo map, and verification commands.
+* **Contributing**: See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and PR guidelines.
 * **Security**: See [SECURITY.md](SECURITY.md) for local-only network assumptions and reporting guidelines.
 
 Distributed under the [MIT License](LICENSE). MGLTools/AutoDockTools, VMD, KasmVNC, and Micromamba retain their respective academic and open-source licenses.
