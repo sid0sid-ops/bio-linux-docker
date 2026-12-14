@@ -1,4 +1,8 @@
-# sid_Docker (Bio-Linux Workstation) 🧬
+# bio-linux-docker (Bio-Linux Workstation) 🧬
+
+[![CI](https://github.com/sid0sid-ops/bio-linux-docker/actions/workflows/ci.yml/badge.svg)](https://github.com/sid0sid-ops/bio-linux-docker/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![Platform](https://img.shields.io/badge/platform-linux%2Famd64%20(Rosetta%20%26%20x86__64)-lightgrey.svg)](#prerequisites)
 
 A slim, modular, manual-start (`restart: "no"`) **Ubuntu 22.04 (`linux/amd64`) Linux GUI workstation** built for **Apple Silicon Macs (M1/M2/M3/M4 via Rosetta)** and x86_64 Linux/Windows hosts.
 
@@ -45,8 +49,8 @@ Designed specifically as a lightweight Linux environment (`~1.59 GB` on disk / `
 
 ### 1. Clone the Repository
 ```bash
-git clone https://github.com/sid0sid-ops/sid_Docker.git
-cd sid_Docker
+git clone https://github.com/sid0sid-ops/bio-linux-docker.git
+cd bio-linux-docker
 ```
 
 ### 2. Fetch Dependencies & Add Licensed Tool Archives
@@ -59,16 +63,19 @@ Then download the two official Linux x86_64 archives and place them inside `inst
 1. **MGLTools 1.5.7 (Linux 64-bit)**: Download `mgltools_x86_64Linux2_1.5.7p1.tar.gz` from the [Scripps MGLTools Downloads Page](https://ccsb.scripps.edu/mgltools/downloads/).
 2. **VMD 2.0.0 (Linux 64-bit OpenGL)**: Download from the [UIUC VMD Download Page](https://www.ks.uiuc.edu/Development/Download/download.cgi?PackageName=VMD) and rename it to `installers/vmd.tar.gz`.
 
-### 3. (Optional) Mount an Existing Coursework / Projects Folder
-Create a local `.env` file (gitignored) if you want an existing host directory mounted at `/workspace/projects`:
+### 3. (Optional) Customize Paths, Port, or Timezone via `.env`
+Copy `.env.example` to `.env` (gitignored) to mount an existing host directory at `/workspace/projects` or customize `BIO_LINUX_PORT`, `TZ`, or `SHM_SIZE`:
 ```bash
-echo "PROJECTS_DIR=/path/to/your/projects" > .env
+cp .env.example .env
+# Edit .env, e.g. PROJECTS_DIR=/path/to/your/projects
 ```
 
 ### 4. Build & Start Manually
 ```bash
 docker compose up -d --build
 ```
+
+> **Open-source Base Package (GHCR):** Tag releases publish the license-safe `base` stage (Ubuntu 22.04 + XFCE + KasmVNC + `micromamba` + `/files/` portal, **without** VMD or MGLTools) to `ghcr.io/sid0sid-ops/bio-linux-docker:base` so you can also build on top of it cleanly without redistributing licensed tarballs.
 
 Open:
 * **Linux Desktop**: `http://127.0.0.1:3000`
@@ -120,11 +127,28 @@ docker compose down && docker compose up -d
 
 ---
 
+## 🏗️ Architecture
+
+```mermaid
+flowchart LR
+    Browser["Browser (127.0.0.1:3000)"] --> Nginx["nginx reverse proxy (:3000)"]
+    Nginx -- "/" --> Kasm["Xkasmvnc (:6901) + XFCE + VMD / ADT"]
+    Nginx -- "/files/" --> Portal["file_portal.py (:6902)"]
+    Portal --> Files["/workspace/files (./files)"]
+    Kasm --> Workspace["/workspace (./workspace, PROJECTS_DIR)"]
+```
+
+---
+
 ## 🔋 Daily Start / Stop (Manual Only)
 
 ```bash
 # Start session
 docker compose up -d
+
+# Check container health & verify installed tools
+docker compose ps
+./scripts/smoke-test.sh
 
 # Stop session when done (keeps container state; nothing auto-starts)
 docker compose stop
@@ -134,6 +158,20 @@ On macOS, quit Docker Desktop (**Command + Q**) after stopping to free VM RAM an
 
 ---
 
-## 📄 License
+## 🛠️ MGLTools CLI & Troubleshooting
 
-Distributed under the MIT License. MGLTools/AutoDockTools, VMD, KasmVNC, and Micromamba retain their respective academic and open-source licenses.
+* **AutoDockTools CLI prep scripts** (`prepare_receptor4.py`, `prepare_ligand4.py`) are available on `PATH` inside the container via `pythonsh`:
+  ```bash
+  pythonsh /opt/mgltools/MGLToolsPckgs/AutoDockTools/Utilities24/prepare_ligand4.py -l ligand.pdb -o ligand.pdbqt
+  ```
+* **OpenGL / VMD rendering issues**: `docker-compose.yml` sets `LIBGL_ALWAYS_SOFTWARE=1` and `VMDSIMPLEGRAPHICS=1` for reliable software rendering over KasmVNC/Rosetta.
+* **Port `3000` already in use**: Set `BIO_LINUX_PORT=3001` in `.env` and restart with `docker compose up -d`.
+
+---
+
+## 🤝 Contributing & License
+
+* **Contributing**: See [CONTRIBUTING.md](CONTRIBUTING.md) for local checks and PR guidelines.
+* **Security**: See [SECURITY.md](SECURITY.md) for local-only network assumptions and reporting guidelines.
+
+Distributed under the [MIT License](LICENSE). MGLTools/AutoDockTools, VMD, KasmVNC, and Micromamba retain their respective academic and open-source licenses.

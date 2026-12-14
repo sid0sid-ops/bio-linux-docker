@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  lint-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Lint Dockerfile with Hadolint
+        uses: hadolint/hadolint-action@v3.1.0
+        with:
+          dockerfile: Dockerfile
+          ignore: DL3008,DL3003,DL3029
+
+      - name: Lint shell scripts with ShellCheck
+        run: shellcheck get-deps.sh scripts/smoke-test.sh root/scripts/entrypoint.sh root/scripts/clean-desktop.sh
+
+      - name: Validate Docker Compose configuration
+        run: docker compose config -q
+
+      - name: Run Python syntax check and unit tests
+        run: |
+          python3 -m py_compile root/scripts/file_portal.py root/scripts/patch_www.py
+          python3 -m unittest discover -s tests -v
