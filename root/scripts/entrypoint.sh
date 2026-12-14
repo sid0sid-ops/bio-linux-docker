@@ -34,7 +34,13 @@ fi
 EOF
 fi
 
-chown -R sid:sid /config /opt/mamba/envs /workspace/files /workspace/scratch 2>/dev/null || true
+# Avoid slow recursive chown on large mounted conda envs/configs unless ownership differs
+for dir_path in /config /opt/mamba/envs /workspace/files /workspace/scratch; do
+  if [ -d "$dir_path" ] && [ "$(stat -c '%u:%g' "$dir_path" 2>/dev/null || echo '')" != "1000:1000" ]; then
+    chown -R sid:sid "$dir_path" 2>/dev/null || true
+  fi
+done
+chown sid:sid /config/.XDG /config/.config /config/.config/gtk-3.0 /config/.bashrc 2>/dev/null || true
 
 # Clean stale X locks and prepare X11/ICE socket directories
 rm -f /tmp/.X1-lock /tmp/.X11-unix/X1 /tmp/nginx.pid

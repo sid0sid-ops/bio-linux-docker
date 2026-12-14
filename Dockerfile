@@ -12,7 +12,7 @@ RUN printf 'path-exclude /usr/share/doc/*\npath-exclude /usr/share/man/*\npath-e
     && printf 'Acquire::Languages "none";\nAcquire::ForceIPv4 "true";\nAcquire::Retries "3";\n' > /etc/apt/apt.conf.d/99slim \
     && sed -i 's|http://archive.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g; s|http://security.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list
 
-# 2. Install slim XFCE desktop + OpenGL/X11 libs + KasmVNC + basic Linux CLI tools
+# 2. Install slim XFCE desktop + OpenGL/X11 libs + nginx + KasmVNC + basic Linux CLI tools
 RUN --mount=type=bind,source=installers/kasmvnc.deb,target=/mnt/kasmvnc.deb \
     apt-get update && apt-get install -y --no-install-recommends \
       xfwm4 \
@@ -41,6 +41,7 @@ RUN --mount=type=bind,source=installers/kasmvnc.deb,target=/mnt/kasmvnc.deb \
       libxrandr2 \
       libxtst6 \
       fonts-dejavu-core \
+      nginx-light \
       sudo \
       curl \
       ca-certificates \
@@ -71,7 +72,9 @@ RUN --mount=type=bind,source=installers/vmd.tar.gz,target=/mnt/vmd.tar.gz \
     && ./configure LINUXAMD64 \
     && cd src && make install \
     && mkdir -p /usr/share/pixmaps \
-    && cp /usr/local/lib/vmd/plugins/noarch/tcl/rmsx2.3/fonts/noto-emoji/png/dna.png /usr/share/pixmaps/vmd.png \
+    && if [ -f /usr/local/lib/vmd/plugins/noarch/tcl/rmsx2.3/fonts/noto-emoji/png/dna.png ]; then \
+         cp /usr/local/lib/vmd/plugins/noarch/tcl/rmsx2.3/fonts/noto-emoji/png/dna.png /usr/share/pixmaps/vmd.png; \
+       fi \
     && rm -rf /tmp/vmd-src /usr/local/lib/vmd/doc
 
 # 6. Create non-root user 'sid' with passwordless sudo and /config persistent home
@@ -85,9 +88,6 @@ RUN groupadd -g 1000 sid \
     && chown -R sid:sid /config /opt/mamba
 
 # 7. Single-port nginx proxy, customized KasmVNC UI, desktop launchers, and entrypoint
-RUN apt-get -o Acquire::http::Timeout=15 -o Acquire::Retries=3 update \
-    && apt-get -o Acquire::http::Timeout=15 -o Acquire::Retries=3 install -y --no-install-recommends nginx-light \
-    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/*
 RUN --mount=type=bind,source=root/scripts/patch_www.py,target=/mnt/patch_www.py \
     python3 /mnt/patch_www.py
 COPY root/nginx.conf /etc/nginx/bio-linux.conf
@@ -103,5 +103,8 @@ RUN chmod +x /usr/local/bin/clean-desktop.sh /usr/local/bin/file_portal.py /usr/
 
 EXPOSE 3000
 WORKDIR /workspace
+
+HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
+    CMD curl -fsS http://127.0.0.1:3000/files/ >/dev/null || exit 1
 
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
