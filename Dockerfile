@@ -25,6 +25,7 @@ RUN --mount=type=bind,source=installers/kasmvnc.deb,target=/mnt/kasmvnc.deb \
       tango-icon-theme \
       hicolor-icon-theme \
       dbus-x11 \
+      python3-xdg \
       x11-xserver-utils \
       libglu1-mesa \
       libgl1-mesa-glx \
