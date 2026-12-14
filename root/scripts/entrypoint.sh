@@ -77,7 +77,7 @@ sudo -E -H -u sid /usr/bin/Xkasmvnc :1 \
   -RectThreads 0 \
   -websocketPort 6901 \
   -interface 127.0.0.1 \
-  -Log *:stdout:10 &
+  -Log "*:stdout:10" &
 PIDS+=($!)
 
 # Wait briefly for X display socket
