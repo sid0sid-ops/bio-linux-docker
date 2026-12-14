@@ -20,7 +20,7 @@ jobs:
           ignore: DL3008,DL3003,DL3029
 
       - name: Lint shell scripts with ShellCheck
-        run: shellcheck get-deps.sh root/scripts/entrypoint.sh root/scripts/clean-desktop.sh
+        run: shellcheck get-deps.sh scripts/smoke-test.sh root/scripts/entrypoint.sh root/scripts/clean-desktop.sh
 
       - name: Validate Docker Compose configuration
         run: docker compose config -q
