@@ -74,7 +74,11 @@ sudo -E -H -u sid /usr/bin/Xkasmvnc :1 \
   -geometry 1280x800 \
   -depth 24 \
   -sslOnly 0 \
-  -RectThreads 0 \
+  -RectThreads 2 \
+  -FrameRate 30 \
+  -CompareFB 1 \
+  -DynamicQualityMin 4 \
+  -DynamicQualityMax 8 \
   -websocketPort 6901 \
   -interface 127.0.0.1 \
   -Log "*:stdout:10" &

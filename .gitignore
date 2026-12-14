@@ -19,3 +19,6 @@ Thumbs.db
 # Python caches
 __pycache__/
 *.pyc
+
+# Local reference repositories (never track or push)
+inspiration/

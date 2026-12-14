@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>sid-bio-linux 3D Molecular Preview (WebGL2)</title>
+  <link rel="icon" type="image/png" href="../favicon.png">
+  <style>
+    :root { color-scheme: dark; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0; font-family: system-ui, -apple-system, sans-serif;
+      background: #0d1016; color: #e8eaed; display: flex; flex-direction: column; height: 100dvh; overflow: hidden;
+    }
+    header {
+      display: flex; flex-wrap: wrap; align-items: center; gap: 0.6rem;
+      padding: 0.65rem 1rem; background: #161b24; border-bottom: 1px solid #2b3240;
+    }
+    h1 { font-size: 1rem; margin: 0 0.5rem 0 0; font-weight: 700; }
+    label { font-size: 0.84rem; color: #b5bcc8; }
+    select, button, .btn {
+      background: #232a38; color: #f1f3f5; border: 1px solid #384256;
+      border-radius: 6px; padding: 0.35rem 0.7rem; font-size: 0.85rem; cursor: pointer; text-decoration: none;
+    }
+    button:hover, .btn:hover, select:hover { background: #2d3648; }
+    .primary { background: #2d7ff9; border-color: #2d7ff9; font-weight: 600; }
+    .primary:hover { background: #1f6feb; }
+    .spacer { flex: 1; }
+    main { position: relative; flex: 1; min-height: 0; }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+    .hud {
+      position: absolute; left: 0.75rem; bottom: 0.75rem;
+      background: rgb(13 16 22 / 0.82); border: 1px solid #2b3240; border-radius: 8px;
+      padding: 0.45rem 0.7rem; font-size: 0.8rem; color: #c4cad4; pointer-events: none;
+    }
+    .drop-banner {
+      position: absolute; inset: 0.75rem; display: none; place-items: center;
+      border: 2px dashed #4da3ff; border-radius: 12px; background: rgb(20 35 60 / 0.72);
+      font-size: 1.05rem; font-weight: 600; pointer-events: none;
+    }
+    .drop-banner[data-active="true"] { display: grid; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>3D Molecular Preview (WebGL2)</h1>
+    <label for="file-select">Structure:</label>
+    <select id="file-select"></select>
+    <label for="style-select">Style:</label>
+    <select id="style-select">
+      <option value="ball">Ball (0.45x)</option>
+      <option value="vdw">Spacefill (VDW)</option>
+      <option value="ca">C-alpha / Backbone</option>
+    </select>
+    <button id="reset-btn" type="button">Reset View</button>
+    <span class="spacer"></span>
+    <a class="btn" href="./">File Channel</a>
+    <a class="btn primary" href="../">Back to Desktop</a>
+  </header>
+  <main>
+    <canvas id="gl-canvas" aria-label="Interactive 3D molecule viewer"></canvas>
+    <div id="status-hud" class="hud" role="status">Loading structures...</div>
+    <div id="drop-banner" class="drop-banner">Drop a .pdb, .pdbqt, .gro, or .xyz file to preview on GPU</div>
+  </main>
+  <script>
+    const CPK = {
+      H: [0.92, 0.92, 0.92, 1.1], C: [0.42, 0.46, 0.52, 1.7], N: [0.22, 0.48, 0.95, 1.55],
+      O: [0.92, 0.22, 0.22, 1.52], S: [0.95, 0.80, 0.18, 1.8], P: [0.96, 0.52, 0.14, 1.8],
+      CL: [0.18, 0.85, 0.28, 1.75], F: [0.55, 0.88, 0.35, 1.47], BR: [0.65, 0.16, 0.16, 1.85],
+      FE: [0.85, 0.45, 0.20, 1.9], MG: [0.20, 0.78, 0.25, 1.73], ZN: [0.50, 0.52, 0.68, 1.39],
+      NA: [0.65, 0.38, 0.95, 2.27], K: [0.55, 0.28, 0.85, 2.75], CA: [0.25, 0.85, 0.25, 2.31]
+    };
+
+    function guessElem(atomName, explicitElem) {
+      const e = (explicitElem || "").trim().toUpperCase().replace(/[^A-Z]/g, "");
+      if (e && CPK[e]) return e;
+      const n = (atomName || "").trim().toUpperCase().replace(/^[0-9]+/, "");
+      if (n.startsWith("CL") || n.startsWith("BR") || n.startsWith("FE") || n.startsWith("MG") || n.startsWith("ZN") || n.startsWith("NA")) {
+        const two = n.slice(0, 2);
+        if (CPK[two]) return two;
+      }
+      const one = n[0] || "C";
+      return CPK[one] ? one : "C";
+    }
+
+    function parseStructure(text, filename) {
+      const lower = (filename || "").toLowerCase();
+      const atoms = [];
+      const lines = text.split(/\r?\n/);
+      if (lower.endsWith(".gro")) {
+        const count = parseInt((lines[1] || "").trim(), 10);
+        const end = Number.isFinite(count) ? Math.min(lines.length, 2 + count) : lines.length - 1;
+        for (let i = 2; i < end; i++) {
+          const line = lines[i];
+          if (!line || line.length < 44) continue;
+          const name = line.slice(10, 15).trim();
+          const x = parseFloat(line.slice(20, 28)) * 10.0;
+          const y = parseFloat(line.slice(28, 36)) * 10.0;
+          const z = parseFloat(line.slice(36, 44)) * 10.0;
+          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+            atoms.push({ x, y, z, name, elem: guessElem(name, "") });
+          }
+        }
+      } else if (lower.endsWith(".xyz")) {
+        const count = parseInt((lines[0] || "").trim(), 10);
+        const start = Number.isFinite(count) ? 2 : 0;
+        for (let i = start; i < lines.length; i++) {
+          const parts = lines[i].trim().split(/\s+/);
+          if (parts.length < 4) continue;
+          const x = parseFloat(parts[1]), y = parseFloat(parts[2]), z = parseFloat(parts[3]);
+          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+            atoms.push({ x, y, z, name: parts[0], elem: guessElem(parts[0], parts[0]) });
+          }
+        }
+      } else {
+        for (const line of lines) {
+          if (!line.startsWith("ATOM  ") && !line.startsWith("HETATM")) continue;
+          const name = line.slice(12, 16).trim();
+          const x = parseFloat(line.slice(30, 38));
+          const y = parseFloat(line.slice(38, 46));
+          const z = parseFloat(line.slice(46, 54));
+          const elemField = line.length >= 78 ? line.slice(76, 78) : "";
+          if (Number.isFinite(x) && Number.isFinite(y) && Number.isFinite(z)) {
+            atoms.push({ x, y, z, name, elem: guessElem(name, elemField) });
+          }
+        }
+      }
+      return atoms;
+    }
+
+    const canvas = document.getElementById("gl-canvas");
+    const hud = document.getElementById("status-hud");
+    const fileSelect = document.getElementById("file-select");
+    const styleSelect = document.getElementById("style-select");
+    const dropBanner = document.getElementById("drop-banner");
+    const gl = canvas.getContext("webgl2", { antialias: true });
+
+    if (!gl) {
+      hud.textContent = "WebGL2 is unavailable in this browser. Use VMD inside the desktop.";
+      throw new Error("WebGL2 unavailable");
+    }
+
+    const vsSrc = `#version 300 es
+      layout(location = 0) in vec2 aCorner;
+      layout(location = 1) in vec3 aPos;
+      layout(location = 2) in vec3 aColor;
+      layout(location = 3) in float aRadius;
+      uniform mat4 uView;
+      uniform mat4 uProj;
+      uniform float uScale;
+      out vec2 vUv;
+      out vec3 vColor;
+      out vec3 vCenterView;
+      out float vRadius;
+      void main() {
+        float r = aRadius * uScale;
+        vec4 centerView = uView * vec4(aPos, 1.0);
+        vec4 posView = centerView + vec4(aCorner * r, 0.0, 0.0);
+        gl_Position = uProj * posView;
+        vUv = aCorner;
+        vColor = aColor;
+        vCenterView = centerView.xyz;
+        vRadius = r;
+      }`;
+
+    const fsSrc = `#version 300 es
+      precision highp float;
+      in vec2 vUv;
+      in vec3 vColor;
+      in vec3 vCenterView;
+      in float vRadius;
+      uniform mat4 uProj;
+      out vec4 fragColor;
+      void main() {
+        float r2 = dot(vUv, vUv);
+        if (r2 > 1.0) discard;
+        float z = sqrt(1.0 - r2);
+        vec3 normal = normalize(vec3(vUv, z));
+        vec3 hitView = vCenterView + normal * vRadius;
+        vec4 clip = uProj * vec4(hitView, 1.0);
+        gl_FragDepth = ((clip.z / clip.w) + 1.0) * 0.5;
+        vec3 lightDir = normalize(vec3(0.45, 0.65, 0.85));
+        float diff = max(dot(normal, lightDir), 0.0);
+        vec3 halfVec = normalize(lightDir + vec3(0.0, 0.0, 1.0));
+        float spec = pow(max(dot(normal, halfVec), 0.0), 40.0) * 0.45;
+        vec3 lit = vColor * (0.22 + 0.78 * diff) + vec3(spec);
+        fragColor = vec4(lit, 1.0);
+      }`;
+
+    function compile(type, src) {
+      const s = gl.createShader(type);
+      gl.shaderSource(s, src);
+      gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+      return s;
+    }
+
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(prog);
+
+    const vao = gl.createVertexArray();
+    gl.bindVertexArray(vao);
+    const quadBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, -1, 1, 1, -1, 1, 1]), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(0);
+    gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+    const instBuf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+    gl.enableVertexAttribArray(1);
+    gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 28, 0);
+    gl.vertexAttribDivisor(1, 1);
+    gl.enableVertexAttribArray(2);
+    gl.vertexAttribPointer(2, 3, gl.FLOAT, false, 28, 12);
+    gl.vertexAttribDivisor(2, 1);
+    gl.enableVertexAttribArray(3);
+    gl.vertexAttribPointer(3, 1, gl.FLOAT, false, 28, 24);
+    gl.vertexAttribDivisor(3, 1);
+
+    const uView = gl.getUniformLocation(prog, "uView");
+    const uProj = gl.getUniformLocation(prog, "uProj");
+    const uScale = gl.getUniformLocation(prog, "uScale");
+
+    let allAtoms = [];
+    let instanceCount = 0;
+    let radiusBound = 20;
+    let rotX = 0.35, rotY = -0.5, zoom = 2.4, panX = 0, panY = 0;
+    let currentName = "";
+
+    function uploadAtoms() {
+      const style = styleSelect.value;
+      const filtered = style === "ca"
+        ? allAtoms.filter((a) => a.name === "CA" || a.name === "P")
+        : allAtoms;
+      const list = filtered.length ? filtered : allAtoms;
+      instanceCount = list.length;
+      if (!instanceCount) return;
+
+      let cx = 0, cy = 0, cz = 0;
+      for (const a of list) { cx += a.x; cy += a.y; cz += a.z; }
+      cx /= instanceCount; cy /= instanceCount; cz /= instanceCount;
+
+      const data = new Float32Array(instanceCount * 7);
+      let maxD = 1;
+      for (let i = 0; i < instanceCount; i++) {
+        const a = list[i];
+        const dx = a.x - cx, dy = a.y - cy, dz = a.z - cz;
+        const d = Math.hypot(dx, dy, dz);
+        if (d > maxD) maxD = d;
+        const c = CPK[a.elem] || CPK.C;
+        const off = i * 7;
+        data[off] = dx; data[off + 1] = dy; data[off + 2] = dz;
+        data[off + 3] = c[0]; data[off + 4] = c[1]; data[off + 5] = c[2];
+        data[off + 6] = c[3];
+      }
+      radiusBound = maxD + 3;
+      gl.bindBuffer(gl.ARRAY_BUFFER, instBuf);
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      hud.textContent = `${currentName}: ${instanceCount.toLocaleString()} atoms rendered via WebGL2 GPU (drag to rotate, scroll to zoom)`;
+      draw();
+    }
+
+    function perspective(fov, aspect, near, far) {
+      const f = 1 / Math.tan(fov / 2), nf = 1 / (near - far);
+      return new Float32Array([
+        f / aspect, 0, 0, 0,
+        0, f, 0, 0,
+        0, 0, (far + near) * nf, -1,
+        0, 0, 2 * far * near * nf, 0
+      ]);
+    }
+
+    function viewMatrix() {
+      const cx = Math.cos(rotX), sx = Math.sin(rotX);
+      const cy = Math.cos(rotY), sy = Math.sin(rotY);
+      const dist = radiusBound * zoom;
+      return new Float32Array([
+        cy, sx * sy, -cx * sy, 0,
+        0, cx, sx, 0,
+        sy, -sx * cy, cx * cy, 0,
+        panX * radiusBound, panY * radiusBound, -dist, 1
+      ]);
+    }
+
+    function draw() {
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      const w = Math.max(1, Math.floor(canvas.clientWidth * dpr));
+      const h = Math.max(1, Math.floor(canvas.clientHeight * dpr));
+      if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+      gl.viewport(0, 0, w, h);
+      gl.clearColor(0.051, 0.063, 0.086, 1.0);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      if (!instanceCount) return;
+
+      gl.enable(gl.DEPTH_TEST);
+      gl.useProgram(prog);
+      gl.bindVertexArray(vao);
+      const scale = styleSelect.value === "vdw" ? 1.0 : (styleSelect.value === "ca" ? 0.9 : 0.45);
+      gl.uniformMatrix4fv(uView, false, viewMatrix());
+      gl.uniformMatrix4fv(uProj, false, perspective(0.75, w / h, 0.2, radiusBound * 12));
+      gl.uniform1f(uScale, scale);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, instanceCount);
+    }
+
+    async function loadFromUrl(name) {
+      currentName = name;
+      hud.textContent = `Loading ${name}...`;
+      const resp = await fetch(`download/${encodeURIComponent(name)}`);
+      if (!resp.ok) { hud.textContent = `Failed to load ${name}`; return; }
+      allAtoms = parseStructure(await resp.text(), name);
+      if (!allAtoms.length) { hud.textContent = `No coordinates parsed from ${name}`; instanceCount = 0; draw(); return; }
+      uploadAtoms();
+    }
+
+    async function init() {
+      const params = new URLSearchParams(location.search);
+      const requested = params.get("file");
+      const resp = await fetch("list");
+      const data = resp.ok ? await resp.json() : { files: [] };
+      const previewFiles = (data.files || []).filter((f) => f.previewable);
+      fileSelect.innerHTML = "";
+      if (!previewFiles.length) {
+        const opt = document.createElement("option");
+        opt.textContent = "No .pdb/.pdbqt/.gro/.xyz files yet";
+        fileSelect.appendChild(opt);
+        hud.textContent = "Upload or drop a .pdb, .pdbqt, .gro, or .xyz file here.";
+        draw();
+        return;
+      }
+      for (const f of previewFiles) {
+        const opt = document.createElement("option");
+        opt.value = f.name;
+        opt.textContent = `${f.name} (${f.size})`;
+        fileSelect.appendChild(opt);
+      }
+      const initial = previewFiles.find((f) => f.name === requested)?.name || previewFiles[0].name;
+      fileSelect.value = initial;
+      await loadFromUrl(initial);
+    }
+
+    let dragging = false, panning = false, lastX = 0, lastY = 0;
+    canvas.addEventListener("contextmenu", (e) => e.preventDefault());
+    canvas.addEventListener("pointerdown", (e) => {
+      dragging = true; panning = e.button === 2 || e.shiftKey;
+      lastX = e.clientX; lastY = e.clientY;
+      canvas.setPointerCapture(e.pointerId);
+    });
+    canvas.addEventListener("pointermove", (e) => {
+      if (!dragging) return;
+      const dx = e.clientX - lastX, dy = e.clientY - lastY;
+      lastX = e.clientX; lastY = e.clientY;
+      if (panning) { panX += dx * 0.003; panY -= dy * 0.003; }
+      else { rotY += dx * 0.008; rotX = Math.max(-1.55, Math.min(1.55, rotX + dy * 0.008)); }
+      draw();
+    });
+    canvas.addEventListener("pointerup", () => { dragging = false; });
+    canvas.addEventListener("wheel", (e) => {
+      e.preventDefault();
+      zoom = Math.max(0.35, Math.min(8.0, zoom * (1 + e.deltaY * 0.001)));
+      draw();
+    }, { passive: false });
+
+    fileSelect.addEventListener("change", () => { if (fileSelect.value) loadFromUrl(fileSelect.value); });
+    styleSelect.addEventListener("change", uploadAtoms);
+    document.getElementById("reset-btn").addEventListener("click", () => {
+      rotX = 0.35; rotY = -0.5; zoom = 2.4; panX = 0; panY = 0; draw();
+    });
+    window.addEventListener("resize", draw);
+
+    window.addEventListener("dragover", (e) => { e.preventDefault(); dropBanner.dataset.active = "true"; });
+    window.addEventListener("dragleave", (e) => { if (e.target === document.documentElement || e.clientX <= 0) dropBanner.dataset.active = "false"; });
+    window.addEventListener("drop", async (e) => {
+      e.preventDefault();
+      dropBanner.dataset.active = "false";
+      const file = e.dataTransfer?.files?.[0];
+      if (!file) return;
+      currentName = file.name;
+      allAtoms = parseStructure(await file.text(), file.name);
+      uploadAtoms();
+    });
+
+    init();
+  </script>
+</body>
+</html>

@@ -1,4 +1,5 @@
 import io
+import json
 import sys
 import tempfile
 import unittest
@@ -119,6 +120,42 @@ class FilePortalHTTPTests(unittest.TestCase):
         status, _, _ = _dispatch(del_req)
         self.assertEqual(status, 303)
         self.assertFalse((self.files_dir / "ligand.pdbqt").exists())
+
+    def test_fetch_upload_list_and_viewer(self):
+        boundary = "----FetchBoundary"
+        body = (
+            f"--{boundary}\r\n"
+            'Content-Disposition: form-data; name="files"; filename="prot.gro"\r\n'
+            "Content-Type: application/octet-stream\r\n\r\n"
+            "title\n1\n    1GLY      CA    1   0.100   0.200   0.300\n   1.0 1.0 1.0\n"
+            f"\r\n--{boundary}--\r\n"
+        ).encode("utf-8")
+        req = (
+            f"POST /upload HTTP/1.1\r\n"
+            f"Host: 127.0.0.1\r\n"
+            f"X-Requested-With: fetch\r\n"
+            f"Content-Type: multipart/form-data; boundary={boundary}\r\n"
+            f"Content-Length: {len(body)}\r\n\r\n"
+        ).encode("latin-1") + body
+
+        status, _, resp_body = _dispatch(req)
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(resp_body.decode("utf-8")), {"ok": True, "files": ["prot.gro"]})
+
+        status, _, list_body = _dispatch(b"GET /list HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        self.assertEqual(status, 200)
+        listed = json.loads(list_body.decode("utf-8"))["files"]
+        self.assertEqual(listed[0]["name"], "prot.gro")
+        self.assertTrue(listed[0]["previewable"])
+
+        status, _, viewer_body = _dispatch(b"GET /viewer HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        self.assertEqual(status, 200)
+        self.assertIn("webgl2", viewer_body.decode("utf-8"))
+
+        status, headers, head_body = _dispatch(b"HEAD /viewer HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n")
+        self.assertEqual(status, 200)
+        self.assertGreater(int(headers.get("content-length", "0")), 0)
+        self.assertEqual(head_body, b"")
 
     def test_oversized_and_invalid_content_length(self):
         oversized_req = (

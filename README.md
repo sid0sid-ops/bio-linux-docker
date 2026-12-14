@@ -13,8 +13,9 @@ Designed specifically as a lightweight Linux environment (`~1.59 GB` on disk / `
 ## ⚡ Key Highlights
 
 * **Ultra-Slim Image (`~1.59 GB` vs `4.81 GB`)**: Built directly from `ubuntu:22.04` + standalone **KasmVNC 1.5.2** + minimal XFCE (no Docker-in-Docker, no Node.js, no extra CLI bloat). Bind-mounted installers and MGLTools `-d` installs keep wasted layers out of the final image.
-* **MacBook Air Fanless & Manual Control (`restart: "no"`)**: Zero auto-start on boot, zero background auto-updates. Pure black XFCE backdrop (`#000000`) and disabled compositing keep VNC CPU usage minimal.
-* **Single-Port Built-in File Upload/Download Channel (`/files/`)**: Drag-and-drop `.pdb`, `.pdbqt`, `.gro`, `.trr`, `.sdf` files from `http://127.0.0.1:3000/files/` (or via the **Upload / Files** button in the sidebar) straight into `/workspace/files`, or use the zero-copy host `./files` folder.
+* **MacBook Air Fanless & Manual Control (`restart: "no"`)**: Zero auto-start on boot, zero background auto-updates. Pure black XFCE backdrop, disabled compositing, `LP_NUM_THREADS=2`, `-FrameRate 30 -CompareFB 1`, and **Pause Display / Auto-pause hidden tab** keep VNC CPU and battery drain minimal.
+* **Drop-Anywhere Upload & File Channel (`/files/`)**: Drag and drop `.pdb`, `.pdbqt`, `.gro`, `.trr`, `.sdf` files directly onto the desktop canvas (with live progress toast) or manage them at `http://127.0.0.1:3000/files/`.
+* **Hardware WebGL2 3D Preview (`/files/viewer`)**: Rotate and inspect `.pdb`, `.pdbqt`, `.gro`, and `.xyz` structures at 60fps on your host GPU via WebGL2 without launching X11 software OpenGL.
 * **Install, Test & Delete Any Linux Tool Cleanly**:
   * Use **`micromamba`** (pre-installed, persistent under `./envs/`) for 1-command isolated installs and zero-trace deletions.
   * Or use passwordless **`sudo apt`** / manual installs inside the container, and reset the OS cleanly back to **Ubuntu + VMD + ADT** anytime via `docker compose down && docker compose up -d`.
@@ -30,7 +31,8 @@ Designed specifically as a lightweight Linux environment (`~1.59 GB` on disk / `
 | **VMD** | `2.0.0` (LINUXAMD64) | Molecular visualization & trajectory analysis | Applications Menu → `VMD` or `vmd` |
 | **micromamba** | `2.10.0` | Isolated Conda/Bioconda env manager | Terminal → `micromamba` |
 | **Linux Desktop** | `http://127.0.0.1:3000` | Lightweight XFCE desktop in browser | Open in browser (no login required) |
-| **File Upload/Download Channel** | `http://127.0.0.1:3000/files/` | Upload `.pdb`/data files or download results | Sidebar **Upload / Files** button or URL |
+| **File Upload/Download Channel** | `http://127.0.0.1:3000/files/` | Upload `.pdb`/data files or download results | Sidebar **Upload / Files** button or drop onto desktop |
+| **3D Molecular Preview (WebGL2)** | `http://127.0.0.1:3000/files/viewer` | Hardware-GPU 3D preview of `.pdb`/`.gro`/`.xyz` | Sidebar **3D Viewer** button or `3D` link in `/files/` |
 
 > **Why `platform: linux/amd64` + `ubuntu:22.04`?**
 > Legacy prebuilt Linux bioinformatics binaries (MGLTools 1.5.7 and VMD 2.0.0) target `x86_64` `glibc`. Ubuntu 22.04 (`~32 MB` compressed) is smaller than Arch Linux (`~400+ MB`), provides standard `glibc` compatibility (unlike Alpine `musl`), and runs fast under Rosetta on Apple Silicon.
