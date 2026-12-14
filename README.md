@@ -75,6 +75,8 @@ cp .env.example .env
 docker compose up -d --build
 ```
 
+> **Open-source Base Package (GHCR):** Tag releases publish the license-safe `base` stage (Ubuntu 22.04 + XFCE + KasmVNC + `micromamba` + `/files/` portal, **without** VMD or MGLTools) to `ghcr.io/sid0sid-ops/bio-linux-docker:base` so you can also build on top of it cleanly without redistributing licensed tarballs.
+
 Open:
 * **Linux Desktop**: `http://127.0.0.1:3000`
 * **File Upload/Download Portal**: `http://127.0.0.1:3000/files/` (or click **Upload / Files** in the desktop sidebar)
