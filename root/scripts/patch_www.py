@@ -1,18 +1,11 @@
 #!/usr/bin/env python3
 """Customize KasmVNC web UI for sid-bio-linux: single display, clean sidebar, DNA favicon, no mode toasts."""
 
-import glob
+import os
 import re
 import shutil
+import sys
 from pathlib import Path
-
-WWW = Path("/usr/share/kasmvnc/www")
-DNA_ICON = Path("/usr/share/pixmaps/vmd.png")
-
-if DNA_ICON.exists():
-    shutil.copy2(DNA_ICON, WWW / "favicon.png")
-for old_icon in glob.glob(str(WWW / "assets" / "368_kasm_logo_only_*.png")):
-    Path(old_icon).unlink(missing_ok=True)
 
 FAVICON_TAGS = (
     '<meta charset="utf-8">'
@@ -33,30 +26,63 @@ SIDEBAR_HEADER = (
     'font-size:12px;font-weight:600;">Upload / Files</a></div>'
 )
 
-for name in ("index.html", "vnc.html"):
-    path = WWW / name
-    if not path.exists():
-        continue
-    text = path.read_text(encoding="utf-8")
-    text = text.replace("<title>KasmVNC</title>", "<title>sid-bio-linux</title>")
-    text = re.sub(r'<link rel="(?:apple-touch-)?icon"[^>]*368_kasm_logo_only_[^>]*>', "", text)
-    text = text.replace('<meta charset="utf-8">', FAVICON_TAGS, 1)
-    text = text.replace("</head>", HIDE_STYLE, 1)
-    text = text.replace("KasmVNC encountered an error:", "Desktop encountered an error:")
-    text = text.replace("Enable KasmVNC Keyboard Shortcuts", "Enable Keyboard Shortcuts")
-    text = re.sub(r'<h1 class="noVNC_logo".*?</h1>', SIDEBAR_HEADER, text, flags=re.S)
-    path.write_text(text, encoding="utf-8")
 
-for js_path_str in glob.glob(str(WWW / "assets" / "ui-*.js")):
-    js_path = Path(js_path_str)
-    js = js_path.read_text(encoding="utf-8")
-    js = js.replace('const Sx="KasmVNC"', 'const Sx="sid-bio-linux"')
-    js = js.replace('document.title=n.detail.name+" - "+Sx', 'document.title="sid-bio-linux"')
-    js = js.replace('rr("Connected (unencrypted) to ")', 'rr("Connected to ")')
-    js = js.replace('identify(n){Al("1")}', 'identify(n){}')
-    js = js.replace('o.showControlInput("noVNC_displays_button")', 'void 0')
-    js = js.replace(
-        '(!Qt()||o.getSettingElement(_t.SHOW_NOTIFICATIONS)||hr(_t.SHOW_NOTIFICATIONS))&&Al(s||"Mode Changed")',
-        'void 0',
+def _replace_checked(text: str, old: str, new: str, label: str, path: Path) -> str:
+    if old not in text:
+        print(f"[patch_www] warning: pattern {label!r} not found in {path.name}", file=sys.stderr)
+        return text
+    return text.replace(old, new)
+
+
+def patch_www(www_dir: Path, dna_icon: Path) -> None:
+    """Apply sid-bio-linux UI branding and single-display patches under www_dir."""
+    if dna_icon.exists():
+        shutil.copy2(dna_icon, www_dir / "favicon.png")
+    else:
+        print(f"[patch_www] warning: DNA icon not found at {dna_icon}", file=sys.stderr)
+
+    for old_icon in (www_dir / "assets").glob("368_kasm_logo_only_*.png"):
+        old_icon.unlink(missing_ok=True)
+
+    html_patched = 0
+    for name in ("index.html", "vnc.html"):
+        path = www_dir / name
+        if not path.exists():
+            continue
+        html_patched += 1
+        text = path.read_text(encoding="utf-8")
+        text = _replace_checked(text, "<title>KasmVNC</title>", "<title>sid-bio-linux</title>", "title", path)
+        text = re.sub(r'<link rel="(?:apple-touch-)?icon"[^>]*368_kasm_logo_only_[^>]*>', "", text)
+        text = text.replace('<meta charset="utf-8">', FAVICON_TAGS, 1)
+        text = text.replace("</head>", HIDE_STYLE, 1)
+        text = text.replace("KasmVNC encountered an error:", "Desktop encountered an error:")
+        text = text.replace("Enable KasmVNC Keyboard Shortcuts", "Enable Keyboard Shortcuts")
+        text = re.sub(r'<h1 class="noVNC_logo".*?</h1>', SIDEBAR_HEADER, text, flags=re.S)
+        path.write_text(text, encoding="utf-8")
+
+    if html_patched == 0:
+        print(f"[patch_www] warning: no index.html or vnc.html found in {www_dir}", file=sys.stderr)
+
+    js_files = sorted((www_dir / "assets").glob("ui-*.js"))
+    if not js_files:
+        print(f"[patch_www] warning: no ui-*.js bundles found in {www_dir / 'assets'}", file=sys.stderr)
+
+    for js_path in js_files:
+        js = js_path.read_text(encoding="utf-8")
+        js = _replace_checked(js, 'const Sx="KasmVNC"', 'const Sx="sid-bio-linux"', "app-title", js_path)
+        js = js.replace('document.title=n.detail.name+" - "+Sx', 'document.title="sid-bio-linux"')
+        js = js.replace('rr("Connected (unencrypted) to ")', 'rr("Connected to ")')
+        js = js.replace('identify(n){Al("1")}', 'identify(n){}')
+        js = js.replace('o.showControlInput("noVNC_displays_button")', 'void 0')
+        js = js.replace(
+            '(!Qt()||o.getSettingElement(_t.SHOW_NOTIFICATIONS)||hr(_t.SHOW_NOTIFICATIONS))&&Al(s||"Mode Changed")',
+            'void 0',
+        )
+        js_path.write_text(js, encoding="utf-8")
+
+
+if __name__ == "__main__":
+    patch_www(
+        Path(os.environ.get("KASMVNC_WWW_DIR", "/usr/share/kasmvnc/www")),
+        Path(os.environ.get("VMD_ICON_PATH", "/usr/share/pixmaps/vmd.png")),
     )
-    js_path.write_text(js, encoding="utf-8")

@@ -3,6 +3,7 @@
 
 import html
 import os
+import tempfile
 import urllib.parse
 from email.parser import BytesParser
 from email.policy import default
@@ -11,6 +12,7 @@ from pathlib import Path
 
 FILES_DIR = Path(os.environ.get("FILES_DIR", "/workspace/files")).resolve()
 PORT = int(os.environ.get("FILE_PORTAL_PORT", "6902"))
+MAX_UPLOAD_BYTES = int(os.environ.get("MAX_UPLOAD_BYTES", str(1024 * 1024 * 1024)))
 
 PAGE_TEMPLATE = """<!DOCTYPE html>
 <html lang="en">
@@ -69,14 +71,25 @@ def human_size(num: int) -> str:
     return f"{num:.1f} TB"
 
 
-def safe_target(raw_name: str) -> Path | None:
-    clean = Path(raw_name).name.strip()
-    if not clean or clean in {".", ".."}:
+def safe_target(raw_name: str, base_dir: Path | None = None) -> Path | None:
+    """Resolve a single filename strictly inside base_dir (rejecting traversal/control chars)."""
+    root = (base_dir or FILES_DIR).resolve()
+    clean = Path(raw_name.replace("\\", "/")).name.strip()
+    if not clean or clean in {".", ".."} or any(ord(ch) < 32 for ch in clean):
         return None
-    target = (FILES_DIR / clean).resolve()
-    if target.parent != FILES_DIR:
+    target = (root / clean).resolve()
+    if target.parent != root:
         return None
     return target
+
+
+def content_disposition(filename: str) -> str:
+    """Build an RFC 5987 Content-Disposition attachment header safe against header injection."""
+    ascii_name = "".join(
+        ch if 32 <= ord(ch) < 127 and ch not in '"\\' else "_" for ch in filename
+    ) or "download"
+    utf8_name = urllib.parse.quote(filename, safe="")
+    return f'attachment; filename="{ascii_name}"; filename*=UTF-8\'\'{utf8_name}'
 
 
 class FilePortalHandler(BaseHTTPRequestHandler):
@@ -121,29 +134,40 @@ class FilePortalHandler(BaseHTTPRequestHandler):
                 return
             self.send_response(200)
             self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Disposition", f'attachment; filename="{target.name}"')
+            self.send_header("Content-Disposition", content_disposition(target.name))
             self.send_header("Content-Length", str(target.stat().st_size))
             self.end_headers()
-            with target.open("rb") as f:
-                while chunk := f.read(65536):
-                    self.wfile.write(chunk)
+            try:
+                with target.open("rb") as f:
+                    while chunk := f.read(65536):
+                        self.wfile.write(chunk)
+            except (BrokenPipeError, ConnectionResetError):
+                pass
             return
 
         self.send_error(404)
 
     def do_POST(self):
-        if self.path not in ("/upload", "/delete"):
+        parsed_path = urllib.parse.urlparse(self.path).path
+        if parsed_path not in ("/upload", "/delete"):
             self.send_error(405)
             return
 
         FILES_DIR.mkdir(parents=True, exist_ok=True)
-        length = int(self.headers.get("Content-Length", "0"))
+        try:
+            length = int(self.headers.get("Content-Length", "0"))
+        except ValueError:
+            self.send_error(400, "Invalid Content-Length")
+            return
         if length <= 0:
             self.redirect_home()
             return
+        if length > MAX_UPLOAD_BYTES:
+            self.send_error(413, "Upload exceeds maximum allowed size")
+            return
         body = self.rfile.read(length)
 
-        if self.path == "/upload":
+        if parsed_path == "/upload":
             ctype = self.headers.get("Content-Type", "")
             raw_msg = f"Content-Type: {ctype}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8") + body
             msg = BytesParser(policy=default).parsebytes(raw_msg)
@@ -154,11 +178,22 @@ class FilePortalHandler(BaseHTTPRequestHandler):
                         continue
                     target = safe_target(filename)
                     if target:
-                        target.write_bytes(part.get_payload(decode=True) or b"")
+                        payload = part.get_payload(decode=True) or b""
+                        tmp_path = None
+                        try:
+                            with tempfile.NamedTemporaryFile(
+                                dir=FILES_DIR, prefix=".upload-", delete=False
+                            ) as tmp:
+                                tmp.write(payload)
+                                tmp_path = Path(tmp.name)
+                            os.replace(tmp_path, target)
+                        finally:
+                            if tmp_path is not None and tmp_path.exists():
+                                tmp_path.unlink(missing_ok=True)
             self.redirect_home()
             return
 
-        if self.path == "/delete":
+        if parsed_path == "/delete":
             form = urllib.parse.parse_qs(body.decode("utf-8", errors="ignore"))
             for name in form.get("name", []):
                 target = safe_target(name)

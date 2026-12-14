@@ -59,10 +59,11 @@ Then download the two official Linux x86_64 archives and place them inside `inst
 1. **MGLTools 1.5.7 (Linux 64-bit)**: Download `mgltools_x86_64Linux2_1.5.7p1.tar.gz` from the [Scripps MGLTools Downloads Page](https://ccsb.scripps.edu/mgltools/downloads/).
 2. **VMD 2.0.0 (Linux 64-bit OpenGL)**: Download from the [UIUC VMD Download Page](https://www.ks.uiuc.edu/Development/Download/download.cgi?PackageName=VMD) and rename it to `installers/vmd.tar.gz`.
 
-### 3. (Optional) Mount an Existing Coursework / Projects Folder
-Create a local `.env` file (gitignored) if you want an existing host directory mounted at `/workspace/projects`:
+### 3. (Optional) Customize Paths, Port, or Timezone via `.env`
+Copy `.env.example` to `.env` (gitignored) to mount an existing host directory at `/workspace/projects` or customize `BIO_LINUX_PORT`, `TZ`, or `SHM_SIZE`:
 ```bash
-echo "PROJECTS_DIR=/path/to/your/projects" > .env
+cp .env.example .env
+# Edit .env, e.g. PROJECTS_DIR=/path/to/your/projects
 ```
 
 ### 4. Build & Start Manually
