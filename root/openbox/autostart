@@ -1,0 +1,5 @@
+#!/bin/sh
+# Openbox autostart for sid-bio-linux
+xsetroot -solid "#000000" 2>/dev/null || true
+xmodmap -e "keycode 204 =" 2>/dev/null || true
+tint2 &

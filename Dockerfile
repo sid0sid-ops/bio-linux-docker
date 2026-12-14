@@ -2,7 +2,7 @@
 FROM --platform=linux/amd64 ubuntu:22.04 AS base
 
 LABEL org.opencontainers.image.source="https://github.com/sid0sid-ops/bio-linux-docker" \
-      org.opencontainers.image.description="Slim Ubuntu 22.04 XFCE + KasmVNC + micromamba base workstation" \
+      org.opencontainers.image.description="Slim Ubuntu 22.04 Openbox + tint2 + KasmVNC + micromamba base workstation" \
       org.opencontainers.image.licenses="MIT"
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -16,20 +16,16 @@ RUN printf 'path-exclude /usr/share/doc/*\npath-exclude /usr/share/man/*\npath-e
     && printf 'Acquire::Languages "none";\nAcquire::ForceIPv4 "true";\nAcquire::Retries "3";\n' > /etc/apt/apt.conf.d/99slim \
     && sed -i 's|http://archive.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g; s|http://security.ubuntu.com/ubuntu|http://azure.archive.ubuntu.com/ubuntu|g' /etc/apt/sources.list
 
-# 2. Install slim XFCE desktop + OpenGL/X11 libs + nginx + KasmVNC + basic Linux CLI tools
+# 2. Install ultra-slim Openbox + tint2 + lxterminal + OpenGL/X11 libs + nginx + KasmVNC
 RUN --mount=type=bind,source=installers/kasmvnc.deb,target=/mnt/kasmvnc.deb \
     apt-get update && apt-get install -y --no-install-recommends \
-      xfwm4 \
-      xfce4-panel \
-      xfce4-session \
-      xfdesktop4 \
-      xfce4-settings \
-      xfce4-terminal \
-      thunar \
+      openbox \
+      tint2 \
+      lxterminal \
       tango-icon-theme \
+      hicolor-icon-theme \
       dbus-x11 \
       x11-xserver-utils \
-      python3-xdg \
       libglu1-mesa \
       libgl1-mesa-glx \
       libgl1-mesa-dri \
@@ -51,9 +47,9 @@ RUN --mount=type=bind,source=installers/kasmvnc.deb,target=/mnt/kasmvnc.deb \
       ca-certificates \
       nano \
       unzip \
-      make \
       /mnt/kasmvnc.deb \
-    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /usr/share/doc/* /usr/share/man/*
+    && rm -rf /var/lib/apt/lists/* /tmp/* /var/tmp/* /usr/share/doc/* /usr/share/man/* \
+       /usr/share/icons/Humanity* /usr/share/icons/ubuntu-mono* /usr/share/icons/Adwaita/[0-9]* /usr/share/icons/Adwaita/scalable
 
 # 3. Install micromamba (single static binary for clean isolated tool testing/removal)
 RUN --mount=type=bind,source=installers/micromamba,target=/mnt/micromamba \
@@ -70,21 +66,22 @@ RUN groupadd -g 1000 sid \
     && mkdir -p /workspace/files /workspace/projects /workspace/scratch \
     && chown -R sid:sid /config /opt/mamba
 
-# 5. Single-port nginx proxy, customized KasmVNC UI, desktop launchers, and entrypoint
+# 5. Single-port nginx proxy, customized KasmVNC UI, Openbox/tint2 config, and entrypoint
 RUN --mount=type=bind,source=root/scripts/patch_www.py,target=/mnt/patch_www.py \
     python3 /mnt/patch_www.py
 COPY root/scripts/bio-ux.js /usr/share/kasmvnc/www/bio-ux.js
 COPY root/nginx.conf /etc/nginx/bio-linux.conf
 COPY root/kasmvnc.yaml /etc/kasmvnc/kasmvnc.yaml
-COPY root/xfce/xfce4-panel.xml /etc/xdg/xfce4/panel/default.xml
-COPY root/xfce/xfwm4.xml /etc/xdg/xfce4/xfconf/xfce-perchannel-xml/xfwm4.xml
+COPY root/openbox/rc.xml /etc/xdg/openbox/rc.xml
+COPY root/openbox/menu.xml /etc/xdg/openbox/menu.xml
+COPY root/openbox/autostart /etc/xdg/openbox/autostart
+COPY root/tint2/tint2rc /etc/xdg/tint2/tint2rc
+COPY root/gtk-3.0/settings.ini /etc/xdg/gtk-3.0/settings.ini
 COPY root/applications/ /usr/share/applications/
-COPY root/autostart/clean-desktop.desktop /etc/xdg/autostart/clean-desktop.desktop
-COPY root/scripts/clean-desktop.sh /usr/local/bin/clean-desktop.sh
 COPY root/scripts/file_portal.py /usr/local/bin/file_portal.py
 COPY root/scripts/viewer.html /usr/local/bin/viewer.html
 COPY root/scripts/entrypoint.sh /usr/local/bin/entrypoint.sh
-RUN chmod +x /usr/local/bin/clean-desktop.sh /usr/local/bin/file_portal.py /usr/local/bin/entrypoint.sh
+RUN chmod +x /etc/xdg/openbox/autostart /usr/local/bin/file_portal.py /usr/local/bin/entrypoint.sh
 
 EXPOSE 3000
 WORKDIR /workspace
@@ -97,17 +94,20 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 # Final local workstation stage adding licensed MGLTools (ADT) and VMD binaries
 FROM base AS bio-linux
 
-# 6. Install MGLTools 1.5.7 (AutoDockTools / ADT) using -d so installer archives are not kept
+# 6. Install MGLTools 1.5.7 (AutoDockTools / ADT) and strip headers/static archives in same layer
 RUN --mount=type=bind,source=installers/mgltools_x86_64Linux2_1.5.7p1.tar.gz,target=/mnt/mgltools.tar.gz \
     mkdir -p /tmp/mgl-src /opt/mgltools \
     && tar -xzf /mnt/mgltools.tar.gz -C /tmp/mgl-src --strip-components=1 \
     && cd /tmp/mgl-src && bash install.sh -d /opt/mgltools \
     && rm -rf /tmp/mgl-src /opt/mgltools/share/doc \
+    && find /opt/mgltools/include -type f ! -name "pyconfig.h" -delete \
+    && find /opt/mgltools -name "*.a" -delete \
     && chmod -R a+rX /opt/mgltools
 
-# 7. Install VMD 2.0.0 and wire its DNA icon for the desktop launcher and browser tab
+# 7. Install VMD 2.0.0 (temporarily using make, keeping libembree3 & DT_NEEDED liboptix intact)
 RUN --mount=type=bind,source=installers/vmd.tar.gz,target=/mnt/vmd.tar.gz \
-    mkdir -p /tmp/vmd-src \
+    apt-get update && apt-get install -y --no-install-recommends make \
+    && mkdir -p /tmp/vmd-src \
     && tar -xzf /mnt/vmd.tar.gz -C /tmp/vmd-src --strip-components=1 \
     && cd /tmp/vmd-src \
     && ./configure LINUXAMD64 \
@@ -117,4 +117,5 @@ RUN --mount=type=bind,source=installers/vmd.tar.gz,target=/mnt/vmd.tar.gz \
          cp /usr/local/lib/vmd/plugins/noarch/tcl/rmsx2.3/fonts/noto-emoji/png/dna.png /usr/share/pixmaps/vmd.png \
          && cp /usr/share/pixmaps/vmd.png /usr/share/kasmvnc/www/favicon.png; \
        fi \
-    && rm -rf /tmp/vmd-src /usr/local/lib/vmd/doc
+    && apt-get purge -y --auto-remove make \
+    && rm -rf /var/lib/apt/lists/* /tmp/vmd-src /usr/local/lib/vmd/doc
