@@ -32,7 +32,7 @@ Designed specifically as a lightweight Linux environment (`~1.59 GB` on disk / `
 | **micromamba** | `2.10.0` | Isolated Conda/Bioconda env manager | Terminal → `micromamba` |
 | **Linux Desktop** | `http://127.0.0.1:3000` | Lightweight XFCE desktop in browser | Open in browser (no login required) |
 | **File Upload/Download Channel** | `http://127.0.0.1:3000/files/` | Upload `.pdb`/data files or download results | Sidebar **Upload / Files** button or drop onto desktop |
-| **3D Molecular Preview (WebGL2)** | `http://127.0.0.1:3000/files/viewer` | Hardware-GPU 3D preview of `.pdb`/`.gro`/`.xyz` | Sidebar **3D Viewer** button or `3D` link in `/files/` |
+| **3D Molecular Preview (WebGL2)** | `http://127.0.0.1:3000/files/viewer` | Hardware-GPU 3D preview of `.pdb`/`.gro`/`.xyz` | `3D Viewer (WebGL2)` or `3D` link inside `/files/` |
 
 > **Why `platform: linux/amd64` + `ubuntu:22.04`?**
 > Legacy prebuilt Linux bioinformatics binaries (MGLTools 1.5.7 and VMD 2.0.0) target `x86_64` `glibc`. Ubuntu 22.04 (`~32 MB` compressed) is smaller than Arch Linux (`~400+ MB`), provides standard `glibc` compatibility (unlike Alpine `musl`), and runs fast under Rosetta on Apple Silicon.
